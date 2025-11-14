@@ -1,0 +1,12 @@
+# Fichiers de compilation 
+*.o 
+*.obj 
+*.exe 
+build/ 
+Debug/ 
+Release/ 
+*.pro.user 
+# Clés API et secrets
+config.ini
+secrets.txt
+*.key

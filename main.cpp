@@ -1,4 +1,4 @@
-#include "client.h"
+#include "employes.h"
 #include <QApplication>
 #include <QDebug>
 #include <QMessageBox>

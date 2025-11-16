@@ -11,57 +11,73 @@ bool Connection::createconnect()
 {
     bool test = false;
 
-    // ⚠️ IMPORTANT : Fermer d'abord toute connexion existante
     if (QSqlDatabase::contains("qt_sql_default_connection")) {
         QSqlDatabase::removeDatabase("qt_sql_default_connection");
     }
 
-    QSqlDatabase db = QSqlDatabase::addDatabase("QODBC");
+    db = QSqlDatabase::addDatabase("QODBC");
+    db.setDatabaseName("Source_Projet2A");
+    db.setUserName("system");
+    db.setPassword("hedi1234");
 
-    // Configuration selon votre source ODBC
-    db.setDatabaseName("Source_Projet2A");  // Nom de votre source ODBC
-    db.setUserName("system");               // Votre utilisateur Oracle
-    db.setPassword("AzMeAf&94");            // Votre mot de passe
-
-    qDebug() << "🔌 Tentative de connexion à la source ODBC: Source_Projet2A";
+    qDebug() << "🔌 Connexion avec SYSTEM...";
 
     if (db.open()) {
         test = true;
-        qDebug() << "✅ Connexion à Oracle réussie via ODBC!";
-        qDebug() << "Driver:" << db.driverName();
-        qDebug() << "Base de données:" << db.databaseName();
+        qDebug() << "✅ Connexion Oracle réussie avec SYSTEM!";
 
-        // Tester immédiatement la connexion
-        if (testerRequete()) {
-            qDebug() << "✅ Test de requête réussi!";
+        // TEST COMPLET de la table EMPLOYES
+        QSqlQuery query(db);
+
+        // 1. Vérifier si la table existe
+        if (query.exec("SELECT COUNT(*) FROM USER_TABLES WHERE TABLE_NAME = 'EMPLOYES'")) {
+            if (query.next()) {
+                int tableExists = query.value(0).toInt();
+                qDebug() << "📋 Table EMPLOYES existe:" << (tableExists > 0 ? "OUI" : "NON");
+            }
         }
-    } else {
-        QString error = db.lastError().text();
-        qDebug() << "❌ Erreur de connexion ODBC:" << error;
 
-        QMessageBox::critical(nullptr, "Erreur Connexion ODBC",
-                              "Impossible de se connecter via ODBC:\n" + error +
-                                  "\n\nVérifiez que:\n" +
-                                  "- La source ODBC 'Source_Projet2A' existe\n" +
-                                  "- Oracle XE est démarré\n" +
-                                  "- Le service OracleServiceXE est en cours");
+        // 2. Compter les employés
+        if (query.exec("SELECT COUNT(*) FROM system.EMPLOYES")) {
+            if (query.next()) {
+                int count = query.value(0).toInt();
+                qDebug() << "👥 Nombre d'employés dans system.EMPLOYES:" << count;
+
+                // 3. Si count = 0 mais que vous voyez des données, il y a un problème de session
+                if (count == 0) {
+                    qDebug() << "⚠️  Table vide dans Qt mais pleine dans SQL*Plus - Problème de session!";
+
+                    // Essayer de voir ce qu'il y a vraiment
+                    if (query.exec("SELECT ID_EMPLOYEE, NOM FROM system.EMPLOYES WHERE ROWNUM <= 5")) {
+                        qDebug() << "🔍 Tentative d'affichage des 5 premiers employés:";
+                        while (query.next()) {
+                            int id = query.value(0).toInt();
+                            QString nom = query.value(1).toString();
+                            qDebug() << "   - ID:" << id << "Nom:" << nom;
+                        }
+                    } else {
+                        qDebug() << "❌ Impossible de lire les données:" << query.lastError().text();
+                    }
+                }
+            }
+        } else {
+            qDebug() << "❌ Erreur accès system.EMPLOYES:" << query.lastError().text();
+        }
+
+    } else {
+        qDebug() << "❌ Échec connexion:" << db.lastError().text();
     }
 
     return test;
 }
-
 bool Connection::testerRequete()
 {
-    QSqlDatabase db = QSqlDatabase::database();
-
     if (!db.isOpen()) {
         qDebug() << "❌ Base non ouverte pour le test";
         return false;
     }
 
-    QSqlQuery query;
-
-    // ⚠️ IMPORTANT : Configurer la requête pour éviter les erreurs de séquence
+    QSqlQuery query(db);
     query.setForwardOnly(true);
 
     if (query.exec("SELECT 1 FROM DUAL")) {
@@ -70,10 +86,47 @@ bool Connection::testerRequete()
             return true;
         }
     } else {
-        QString error = query.lastError().text();
-        qDebug() << "❌ Erreur requête TEST:" << error;
-        qDebug() << "Détails Oracle:" << query.lastError().databaseText();
+        qDebug() << "❌ Erreur requête TEST:" << query.lastError().text();
     }
-
     return false;
+}
+
+void Connection::verifierTablesExistantes()
+{
+    QSqlQuery query(db);
+    query.setForwardOnly(true);
+
+    if (query.exec("SELECT COUNT(*) FROM USER_TABLES WHERE TABLE_NAME = 'EMPLOYES'")) {
+        if (query.next()) {
+            int tableExists = query.value(0).toInt();
+            if (tableExists > 0) {
+                qDebug() << "✅ Table EMPLOYES trouvée";
+                verifierSequenceExistante();
+            } else {
+                qDebug() << "❌ Table EMPLOYES non trouvée";
+                QMessageBox::information(nullptr, "Information",
+                                         "La table EMPLOYES n'existe pas.\n"
+                                         "L'application utilisera le mode démonstration.");
+            }
+        }
+    } else {
+        qDebug() << "❌ Erreur vérification table:" << query.lastError().text();
+    }
+}
+
+void Connection::verifierSequenceExistante()
+{
+    QSqlQuery query(db);
+    query.setForwardOnly(true);
+
+    if (query.exec("SELECT COUNT(*) FROM USER_SEQUENCES WHERE SEQUENCE_NAME = 'SEQ_EMPLOYES'")) {
+        if (query.next()) {
+            int seqExists = query.value(0).toInt();
+            if (seqExists > 0) {
+                qDebug() << "✅ Séquence SEQ_EMPLOYES trouvée";
+            } else {
+                qDebug() << "⚠️ Séquence SEQ_EMPLOYES non trouvée";
+            }
+        }
+    }
 }

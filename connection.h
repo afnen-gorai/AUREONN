@@ -13,6 +13,12 @@ public:
     Connection();
     bool createconnect();
     bool testerRequete();
+
+private:
+    bool tryDirectConnection();
+    void verifierTablesExistantes();
+    void verifierSequenceExistante();
+    QSqlDatabase db;
 };
 
 #endif // CONNECTION_H
